@@ -1,7 +1,9 @@
 import json
+from dataclasses import asdict
 
 from common import encode
 from handoff.manifests import Manifest, ManifestLine
+from screen.capture import CaptureReceipt
 
 
 def initialize_handoff_store(db):
@@ -15,10 +17,20 @@ def initialize_handoff_store(db):
     ''')
 
 
+def _manifest_payload(manifest):
+    payload = {
+        'session_id': manifest.session_id,
+        'lines': [asdict(line) for line in manifest.lines],
+    }
+    if manifest.capture_enabled:
+        payload['capture'] = [asdict(item) for item in manifest.capture]
+    return payload
+
+
 def store_manifest(db, request_id, manifest):
     cursor = db.execute('''
         INSERT INTO handoff_manifests(session_id, request_id, payload) VALUES (?, ?, ?)
-    ''', (manifest.session_id, request_id, encode(manifest)))
+    ''', (manifest.session_id, request_id, encode(_manifest_payload(manifest))))
     return cursor.lastrowid
 
 
@@ -28,7 +40,8 @@ def load_manifest(db, manifest_id):
         return None
     payload = json.loads(row[0])
     lines = tuple(ManifestLine.from_data(item) for item in payload['lines'])
-    return Manifest(payload['session_id'], lines)
+    captures = tuple(CaptureReceipt(**item) for item in payload.get('capture', ()))
+    return Manifest(payload['session_id'], lines, captures, 'capture' in payload)
 
 
 def find_close_receipt(db, session_id, request_id):

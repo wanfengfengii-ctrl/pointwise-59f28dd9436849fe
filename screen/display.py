@@ -56,7 +56,7 @@ def _source_for_display(db, session, candidate, request_id, sequence):
     return None
 
 
-def _settle(db, attempt):
+def _settle(db, attempt, shown_tick=None):
     session = load_session(db, attempt.session_id)
     candidate = read_render(db, attempt.session_id, attempt.render_id)
     sequence = next_show_sequence(db, attempt.session_id)
@@ -72,6 +72,7 @@ def _settle(db, attempt):
     receipt = ShowReceipt(
         session.session_id, attempt.request_id, candidate.render_id, sequence,
         candidate.edition_id, candidate.cue_no, candidate.kind, candidate.text, candidate.basis, source,
+        shown_tick,
     )
     append_show_receipt(db, receipt)
     if candidate.kind == 'opening':
@@ -80,7 +81,7 @@ def _settle(db, attempt):
     return receipt
 
 
-def show_cue(db, session_id, render_id, request_id, phase='commit'):
+def show_cue(db, session_id, render_id, request_id, phase='commit', *, clock=None):
     session_id = text(session_id)
     render_id = text(render_id)
     request_id = text(request_id)
@@ -98,7 +99,12 @@ def show_cue(db, session_id, render_id, request_id, phase='commit'):
         attempt = find_show_attempt(db, session_id, request_id)
         result = _replay(db, attempt)
         if result is None:
-            result = _settle(db, attempt)
+            shown_tick = None
+            if clock is not None:
+                shown_tick = clock()
+                if type(shown_tick) is not int or shown_tick < 0:
+                    raise Problem('invalid_tick')
+            result = _settle(db, attempt, shown_tick)
     if isinstance(result, Problem):
         raise result
     return result

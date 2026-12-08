@@ -1,6 +1,7 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from render.context import RenderBasis
+from screen.capture import list_capture_receipts
 from screen.receipts import list_show_receipts
 
 
@@ -24,9 +25,11 @@ class ManifestLine:
 class Manifest:
     session_id: str
     lines: tuple[ManifestLine, ...]
+    capture: tuple = field(default=())
+    capture_enabled: bool = False
 
 
-def freeze_manifest(db, session_id):
+def freeze_manifest(db, session_id, capture_enabled):
     lines = tuple(
         ManifestLine(
             receipt.sequence, receipt.request_id, receipt.edition_id, receipt.cue_no,
@@ -34,4 +37,5 @@ def freeze_manifest(db, session_id):
         )
         for receipt in list_show_receipts(db, session_id)
     )
-    return Manifest(session_id, lines)
+    captures = list_capture_receipts(db, session_id) if capture_enabled else ()
+    return Manifest(session_id, lines, captures, capture_enabled)

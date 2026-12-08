@@ -17,11 +17,16 @@ class ShowReceipt:
     text: str
     basis: RenderBasis | None
     source_show_id: str | None
+    shown_tick: int | None = None
 
     @classmethod
     def from_payload(cls, payload):
         data = json.loads(payload)
-        return cls(**{**data, 'basis': RenderBasis.from_data(data['basis'])})
+        return cls(**{
+            **data,
+            'basis': RenderBasis.from_data(data['basis']),
+            'shown_tick': data.get('shown_tick'),
+        })
 
 
 def initialize_show_receipts(db):

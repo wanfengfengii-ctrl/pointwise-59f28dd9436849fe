@@ -14,6 +14,7 @@ from render.jobs import RenderScene, render_cue
 from render.journal import initialize_render_journal
 from render.receipts import read_render
 from screen.attempts import initialize_show_attempts
+from screen.capture import capture_check, current_frame, initialize_capture_store, open_window
 from screen.display import show_cue
 from screen.receipts import initialize_show_receipts, read_show
 from screen.sessions import initialize_sessions, load_session
@@ -29,13 +30,20 @@ CONTROL_ROUTES = {
     '/read_edition': (read_edition, ('edition_id',), ()),
     '/proof_preview': (proof_preview, ('edition_id', 'preset_guide'), ()),
     '/read_proof': (read_proof, ('proof_id',), ()),
-    '/open': (open_session, ('session_id', 'proof_id'), ()),
+    '/open': (open_session, ('session_id', 'proof_id'), ('capture',)),
     '/show_cue': (show_cue, ('session_id', 'render_id', 'request_id'), ('phase',)),
     '/read_show': (read_show, ('session_id', 'request_id'), ()),
     '/read_render': (read_render, ('session_id', 'request_id'), ()),
     '/takeover': (takeover, ('session_id', 'station'), ()),
     '/close': (close, ('session_id', 'request_id'), ()),
     '/read_close': (read_close, ('manifest_id',), ()),
+    '/screen_frame': (current_frame, ('session_id',), ()),
+    '/capture_window': (open_window, ('session_id', 'window_id'), ()),
+    '/capture_check': (
+        capture_check,
+        ('session_id', 'capture_id', 'text', 'sample_tick'),
+        ('mark', 'window_id'),
+    ),
 }
 ROLES = ('all', 'control', 'main', 'backup')
 
@@ -50,6 +58,7 @@ def initialize_database(database):
         initialize_show_attempts(db)
         initialize_show_receipts(db)
         initialize_visible_context(db)
+        initialize_capture_store(db)
         initialize_handoff_store(db)
 
 
@@ -62,7 +71,7 @@ def _load_render_scene(db, session_id):
     )
 
 
-def _dispatch(db, role, path, data):
+def _dispatch(db, role, path, data, clock):
     if path == '/render_cue' and role in ('all', 'main', 'backup'):
         fields(data, ('session_id', 'cue_no', 'station', 'request_id'), ('basis',))
         station = station_name(data['station'])
@@ -72,6 +81,12 @@ def _dispatch(db, role, path, data):
     if role in ('all', 'control') and path in CONTROL_ROUTES:
         operation, required, optional = CONTROL_ROUTES[path]
         fields(data, required, optional)
+        if path == '/show_cue':
+            return operation(db, **data, clock=clock)
+        if path == '/capture_window':
+            return operation(db, data['session_id'], data['window_id'], clock)
+        if path == '/capture_check':
+            return operation(db, **data, clock=clock)
         return operation(db, **data)
     raise Problem('unknown_route', 404)
 
@@ -111,7 +126,7 @@ class ShowHTTPHandler(BaseHTTPRequestHandler):
         try:
             data = self._read_json()
             with closing(connect(self.server.database)) as db:
-                payload = _dispatch(db, self.server.role, self.path, data)
+                payload = _dispatch(db, self.server.role, self.path, data, self.server.clock)
             status = 200
         except Problem as error:
             status, payload = error.status, {'error': error.code}

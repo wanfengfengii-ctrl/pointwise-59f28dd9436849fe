@@ -13,7 +13,7 @@ def close(db, session_id, request_id):
         if prior is not None:
             return {'manifest_id': prior}
         session = check_close_eligibility(db, session_id)
-        manifest = freeze_manifest(db, session.session_id)
+        manifest = freeze_manifest(db, session.session_id, session.capture)
         manifest_id = store_manifest(db, request_id, manifest)
         end_session(db, session.session_id)
         return {'manifest_id': manifest_id}

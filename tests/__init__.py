@@ -51,9 +51,20 @@ class ShowRig:
     def __init__(self, database):
         self.database = database
         self.listeners = {}
+        self.tick = 0
+
+    def clock(self):
+        return self.tick
+
+    def set_tick(self, tick):
+        if type(tick) is not int or tick < 0:
+            raise ValueError('the rig clock only uses whole non-negative ticks')
+        self.tick = tick
+        for server, _ in self.listeners.values():
+            server.clock = self.clock
 
     def start(self, role):
-        server = serve(self.database, port=0, role=role, handler=FixtureHandler)
+        server = serve(self.database, port=0, role=role, handler=FixtureHandler, clock=self.clock)
         server.drop_show_replies = set()
         thread = threading.Thread(
             target=server.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True,
@@ -82,6 +93,7 @@ class ShowRig:
         self.close()
         for role in roles:
             self.start(role)
+        self.set_tick(self.tick)
 
     def lose_show_reply(self, session_id, request_id):
         server, _ = self.listeners['control']

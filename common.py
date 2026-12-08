@@ -4,6 +4,12 @@ from contextlib import contextmanager
 from dataclasses import asdict, is_dataclass
 
 
+# 全服务公布并采用一种取景口径：'mark' 画面角标，或 'window' 无角标两拍窗。
+CAPTURE_MODES = ('mark', 'window')
+CAPTURE_MODE = 'mark'
+WINDOW_SPAN = 2
+
+
 class Problem(Exception):
     def __init__(self, code, status=400):
         super().__init__(code)
